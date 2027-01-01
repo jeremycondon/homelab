@@ -1,0 +1,4 @@
+# Placeholder for machine-local alert rules that don't belong in this repo.
+# docker-compose.override.yml (gitignored) may bind-mount a rules file over this one; it has to exist
+# because the provisioning directory is mounted read-only. Leave it empty.
+apiVersion: 1

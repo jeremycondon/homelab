@@ -1332,7 +1332,7 @@
           "legendFormat": "allocated"
         },
         {
-          "refId": "A",
+          "refId": "B",
           "datasource": {
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
@@ -2133,7 +2133,7 @@
           "legendFormat": "{{device}} read"
         },
         {
-          "refId": "A",
+          "refId": "B",
           "datasource": {
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
@@ -2284,7 +2284,7 @@
           "legendFormat": "ARC"
         },
         {
-          "refId": "A",
+          "refId": "B",
           "datasource": {
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
@@ -2293,7 +2293,7 @@
           "legendFormat": "max"
         },
         {
-          "refId": "A",
+          "refId": "C",
           "datasource": {
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"

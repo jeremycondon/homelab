@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Generates storage.json, containers.json, traefik.json, pihole.json and piaware.json in this folder.
+"""Generates storage.json, containers.json, traefik.json, pihole.json, piaware.json and deco.json in this folder.
 
 Edit here, run `python3 services/grafana/dashboards/gen.py`, then `make restart s=grafana`.
 (Provisioned dashboards are read-only in the UI: allowUiUpdates is false.)
-hottub.json and node-exporter-full.json (grafana.com #1860) are not generated.
+hottub.json and node-exporter-full.json (grafana.com #1860) are not generated. #1860 is edited locally: its
+job/nodename variables are removed and every query filters on instance alone, except process_*,
+which also needs job=~"node|pi" because pihole-exporter reports those for dns1 and dns2 too.
 Thresholds mirror provisioning/alerting/rules.yml so a red tile means an alert is firing or about to.
 """
 import json
@@ -84,8 +86,14 @@ class Board:
         if custom:
             defaults["custom"] = custom
         defaults["color"] = color or ({"mode": "thresholds"} if th else {"mode": "palette-classic"})
+        targets = targets if isinstance(targets, list) else [targets]
+        # Grafana rejects a panel whose queries share a refId (query.duplicateRefId), and target()
+        # defaults every query to "A". Letter them A, B, C... unless the caller chose distinct refs.
+        if len({t["refId"] for t in targets}) < len(targets):
+            for i, t in enumerate(targets):
+                t["refId"] = chr(ord("A") + i)
         p = {"type": kind, "title": title, "description": desc, "datasource": DS,
-             "targets": targets if isinstance(targets, list) else [targets],
+             "targets": targets,
              "fieldConfig": {"defaults": defaults, "overrides": overrides or []},
              "options": options or {}}
         if transformations:
@@ -399,64 +407,120 @@ def traefik():
 # ─────────────────────────────────────────────────────────────── Pi-hole
 def pihole():
     b = Board("pihole", "Pi-hole", ["pihole", "dns"], refresh="1m", time_from="now-24h",
-              description="Pi-hole on the Pi Zero (192.168.68.82) via pihole-exporter. '…today' counters are "
-                          "Pi-hole's rolling 24 h window, not since midnight.")
-    j = '{job="pihole"}'
+              description="Pi-hole on dns1 (192.168.68.93) and dns2 (192.168.68.82), one pihole-exporter each. "
+                          "'…today' counters are Pi-hole's rolling 24 h window, not since midnight.")
+    b.d["templating"]["list"].append({
+        "name": "pi", "label": "Pi", "type": "query", "datasource": DS, "refresh": 2, "sort": 1,
+        "query": {"query": 'label_values(up{job="pihole"}, instance)', "refId": "pi"},
+        "definition": 'label_values(up{job="pihole"}, instance)',
+        "multi": True, "includeAll": True, "current": {"text": ["All"], "value": ["$__all"]}})
+    # clients come from the exporter's top-sources list, so only each Pi's busiest ~10 clients are selectable
+    b.d["templating"]["list"].append({
+        "name": "client", "label": "Client", "type": "query", "datasource": DS, "refresh": 2, "sort": 1,
+        "query": {"query": 'label_values(pihole_top_sources{job="pihole",instance=~"$pi"}, source)',
+                  "refId": "client"},
+        "definition": 'label_values(pihole_top_sources{job="pihole",instance=~"$pi"}, source)',
+        "multi": True, "includeAll": True, "current": {"text": ["All"], "value": ["$__all"]}})
+    j = '{job="pihole",instance=~"$pi"}'
+    cj = '{job="pihole",instance=~"$pi",source=~"$client"}'
     # queries in each interval, from Pi-hole's rolling 24 h counters (clamped: the window drops old queries too)
     per = lambda m: f"clamp_min(delta({m}{j}[$__interval]), 0)"
-    b.row("Overview")
-    b.stat("Blocking", f"pihole_status{j}", w=4, th=steps(RED, (1, GREEN)),
+    # one value per Pi, labelled with its name
+    each = dict(legend="{{instance}}", text_mode="value_and_name")
+    b.row("Combined (selected Pis)")
+    b.stat("Queries (24 h)", f"sum(pihole_dns_queries_today{j})", w=6, graph=True, th=steps("text"))
+    b.stat("Blocked (24 h)", f"sum(pihole_ads_blocked_today{j})", w=6, graph=True, th=steps("text"))
+    b.stat("Blocked %", f"100 * sum(pihole_ads_blocked_today{j}) / clamp_min(sum(pihole_dns_queries_today{j}), 1)",
+           w=6, unit="percent", decimals=1, graph=True, th=steps("text"))
+    b.stat("Cache hit %", f"100 * sum(pihole_queries_cached{j}) / clamp_min(sum(pihole_dns_queries_today{j}), 1)",
+           w=6, unit="percent", decimals=0, graph=True, th=steps("text"))
+
+    b.row("Per Pi")
+    b.stat("Blocking", f"pihole_status{j}", w=6, th=steps(RED, (1, GREEN)), **each,
            mappings=ok_bad("ENABLED", "DISABLED"), desc="Whether ad blocking is switched on.")
-    b.stat("Exporter", 'up{job="pihole"}', w=4, th=steps(RED, (1, GREEN)), mappings=ok_bad("UP", "DOWN"),
-           desc="DOWN = Prometheus can't reach pihole-exporter. If this is UP but everything else is empty, the "
-                "exporter can't reach the Pi's API (`docker logs pihole-exporter`).")
-    b.stat("Queries (24 h)", f"pihole_dns_queries_today{j}", w=4, graph=True, th=steps("text"))
-    b.stat("Blocked (24 h)", f"pihole_ads_blocked_today{j}", w=4, graph=True, th=steps("text"))
-    b.stat("Blocked %", f"pihole_ads_percentage_today{j}", w=4, unit="percent", decimals=1, graph=True,
-           th=steps("text"))
-    b.stat("Domains on blocklists", f"pihole_domains_being_blocked{j}", w=4, th=steps("text"), decimals=0,
-           desc="Gravity size. A sudden drop to ~0 means a blocklist update failed.")
-    b.stat("Clients (24 h)", f"pihole_unique_clients{j}", w=4, th=steps("text"),
-           desc="Devices that asked Pi-hole something. If this stays at 1 (the Pi itself), DHCP isn't "
-                "handing Pi-hole out as the DNS server yet.")
-    b.stat("Cache hit %", f"100 * pihole_queries_cached{j} / clamp_min(pihole_dns_queries_today{j}, 1)", w=4,
-           unit="percent", decimals=0, th=steps("text"))
+    b.stat("Exporter", f"up{j}", w=6, th=steps(RED, (1, GREEN)), mappings=ok_bad("UP", "DOWN"), **each,
+           desc="DOWN = Prometheus can't reach that Pi's exporter. UP doesn't prove the Pi is reachable: if the Pi is "
+                "offline or the login fails, the exporter keeps serving old values (`docker logs pihole-exporter-dns1` "
+                "/ `-dns2`). Trust the DNS probe panels for whether the Pi is actually answering.")
+    b.stat("Queries (24 h)", f"pihole_dns_queries_today{j}", w=6, th=steps("text"), **each)
+    b.stat("Blocked %", f"pihole_ads_percentage_today{j}", w=6, unit="percent", decimals=1, th=steps("text"), **each)
+    b.stat("Domains on blocklists", f"pihole_domains_being_blocked{j}", w=6, th=steps("text"), decimals=0, **each,
+           desc="Gravity size. A sudden drop to ~0 means a blocklist update failed. "
+                "Different on each Pi = their lists aren't in sync.")
+    b.stat("Clients (24 h)", f"pihole_unique_clients{j}", w=6, th=steps("text"), **each,
+           desc="Devices that asked each Pi something. Not added up: most devices use both.")
     b.stat("Upstream response",
-           f'max(pihole_forward_destinations_responsetime{{job="pihole",destination!~"cache|blocklist|other"}})',
-           w=4, unit="ms", decimals=1, th=steps(GREEN, (50, YELLOW), (200, RED)),
+           f'max by (instance) (pihole_forward_destinations_responsetime{{job="pihole",instance=~"$pi",'
+           f'destination!~"cache|blocklist|other"}})',
+           w=6, unit="s", decimals=1, th=steps(GREEN, (0.05, YELLOW), (0.2, RED)), **each,
            desc="Slowest upstream DNS server's average response time, as Pi-hole reports it.")
-    b.stat("Unique domains (24 h)", f"pihole_unique_domains{j}", w=4, th=steps("text"))
-    b.stat("Forwarded (24 h)", f"pihole_queries_forwarded{j}", w=4, th=steps("text"))
-    b.stat("Clients ever seen", f"pihole_clients_ever_seen{j}", w=4, th=steps("text"))
+    b.stat("Forwarded (24 h)", f"pihole_queries_forwarded{j}", w=6, th=steps("text"), **each)
+    b.stat("Unique domains (24 h)", f"pihole_unique_domains{j}", w=12, th=steps("text"), **each)
+    b.stat("Clients ever seen", f"pihole_clients_ever_seen{j}", w=12, th=steps("text"), **each)
 
     b.row("Traffic")
-    qp = b.ts("Queries per interval", [target(per("pihole_dns_queries_today"), "all"),
-                                  target(per("pihole_ads_blocked_today"), "blocked")],
+    qp = b.ts("Queries per interval", [target(per("pihole_dns_queries_today"), "{{instance}} all"),
+                                  target(per("pihole_ads_blocked_today"), "{{instance}} blocked")],
          w=16, h=8, fill=20, draw="bars", legend_calcs=("sum",),
-         overrides=[override("blocked", {"color": {"mode": "fixed", "fixedColor": RED}})],
          desc="Approximate: change in Pi-hole's rolling 24 h counters, so queries ageing out of the window "
               "are netted off (and negatives clamped to 0).")
     qp["interval"] = "5m"  # at least ~10 samples per bar at the 30 s scrape interval
-    b.ts("Blocked % (24 h window)", target(f"pihole_ads_percentage_today{j}", "blocked %"), w=8, h=8,
+    b.ts("Blocked % (24 h window)", target(f"pihole_ads_percentage_today{j}", "{{instance}}"), w=8, h=8,
          unit="percent", fill=10, legend_calcs=("lastNotNull",))
-    b.ts("Answered by", target(f'pihole_forward_destinations{j}', "{{destination_name}}"), w=12, h=8,
+    b.ts("Answered by", target(f'sum by (destination_name) (pihole_forward_destinations{j})', "{{destination_name}}"), w=12, h=8,
          stack=True, fill=40, legend_calcs=("lastNotNull",),
          desc="Where answers came from over the last 24 h: cache, blocklist or each upstream server.")
-    b.ts("Upstream response time", target(f'pihole_forward_destinations_responsetime{{job="pihole",'
-                                          f'destination!~"cache|blocklist|other"}}', "{{destination_name}}"),
-         w=12, h=8, unit="ms", fill=0, legend_calcs=("mean", "max"))
+    b.ts("Upstream response time", target(f'pihole_forward_destinations_responsetime{{job="pihole",instance=~"$pi",'
+                                          f'destination!~"cache|blocklist|other"}}',
+                                          "{{instance}} {{destination_name}} ({{destination}})"),
+         w=12, h=8, unit="s", fill=0, legend_calcs=("mean", "max"))
+
+    b.row("Per client ($client)")
+    cq = f"sum by (source) (pihole_top_sources{cj})"
+    cb = f"sum by (source) (pihole_top_sources_blocked{cj})"
+    cpct = f"100 * ({cb} or {cq} * 0) / clamp_min({cq}, 1)"  # a client absent from the blocked list blocked ~0
+    limit = ("Only each Pi's top ~10 clients are exported, so a quiet device may be missing. "
+             "Summed over the selected Pis.")
+    b.bars("Queries (24 h)", f"sort_desc({cq})", w=12, h=8, legend="{{source}}",
+           th=steps(BLUE), color={"mode": "continuous-BlPu"}, desc=limit)
+    b.bars("Blocked % (24 h)", f"sort_desc({cpct})", w=12, h=8, legend="{{source}}", unit="percent",
+           decimals=1, min_=0, max_=100, th=steps(RED), color={"mode": "fixed", "fixedColor": RED}, desc=limit)
+    cp = b.ts("Queries per interval by client",
+              target(f"sum by (source) (clamp_min(delta(pihole_top_sources{cj}[$__interval]), 0))", "{{source}}"),
+              w=16, h=8, fill=20, draw="bars", stack=True, legend_calcs=("sum",),
+              desc="Approximate, like Queries per interval above. " + limit)
+    cp["interval"] = "5m"
+    b.ts("Blocked % by client (24 h window)", target(cpct, "{{source}}"), w=8, h=8, unit="percent", fill=0,
+         legend_calcs=("lastNotNull",), desc=limit)
+
+    b.row("DNS probes (from jeremy-n100)")
+    pj = 'job="dns-probe",instance=~"$pi"'
+    b.stat("Answering DNS", f'probe_success{{{pj},kind="cached"}}', w=6, th=steps(RED, (1, GREEN)),
+           mappings=ok_bad("YES", "NO"), **each, desc="Real lookup of example.com, every 2 min.")
+    b.stat("Blocking works", f'probe_success{{{pj},kind="blocked"}}', w=6, th=steps(RED, (1, GREEN)),
+           mappings=ok_bad("YES", "NO"), **each,
+           desc="doubleclick.net must come back as 0.0.0.0, every 4 min.")
+    b.stat("Cached lookup", f'probe_dns_duration_seconds{{{pj},kind="cached",phase="request"}}', w=6, unit="s",
+           decimals=1, th=steps(GREEN, (0.02, YELLOW), (0.1, RED)), **each)
+    b.stat("Blocked lookup", f'probe_dns_duration_seconds{{{pj},kind="blocked",phase="request"}}', w=6, unit="s",
+           decimals=1, th=steps(GREEN, (0.02, YELLOW), (0.1, RED)), **each)
+    b.ts("Probe response time", target(f'probe_dns_duration_seconds{{{pj},phase="request"}}',
+                                       "{{instance}} {{kind}}"),
+         w=24, h=8, unit="s", fill=0, legend_calcs=("mean", "max"),
+         desc="Includes the network path from this server, so Wi-Fi jitter on a Pi shows up here. "
+              "For cache misses see Upstream response time.")
 
     b.row("Breakdown (last 24 h)")
-    b.bars("Top clients", f"topk(10, pihole_top_sources{j})", w=8, h=9,
+    b.bars("Top clients", f"topk(10, sum by (source, source_name) (pihole_top_sources{j}))", w=8, h=9,
            legend="{{source_name}} ({{source}})", th=steps(BLUE), color={"mode": "continuous-BlPu"})
-    b.bars("Top domains", f"topk(10, pihole_top_queries{j})", w=8, h=9, legend="{{domain}}",
+    b.bars("Top domains", f"topk(10, sum by (domain) (pihole_top_queries{j}))", w=8, h=9, legend="{{domain}}",
            th=steps(BLUE), color={"mode": "continuous-BlPu"})
-    b.bars("Top blocked domains", f"topk(10, pihole_top_ads{j})", w=8, h=9, legend="{{domain}}",
+    b.bars("Top blocked domains", f"topk(10, sum by (domain) (pihole_top_ads{j}))", w=8, h=9, legend="{{domain}}",
            th=steps(RED), color={"mode": "fixed", "fixedColor": RED},
            desc="Empty until Pi-hole has blocked something.")
-    b.bars("Query types", f"sort_desc(pihole_querytypes{j} > 0)", w=12, h=8, legend="{{type}}",
+    b.bars("Query types", f"sort_desc(sum by (type) (pihole_querytypes{j}) > 0)", w=12, h=8, legend="{{type}}",
            th=steps(BLUE), color={"mode": "continuous-BlPu"})
-    b.bars("Reply types", f"sort_desc(pihole_reply{j} > 0)", w=12, h=8, legend="{{type}}",
+    b.bars("Reply types", f"sort_desc(sum by (type) (pihole_reply{j}) > 0)", w=12, h=8, legend="{{type}}",
            th=steps(BLUE), color={"mode": "continuous-BlPu"},
            desc="nx_domain = name doesn't exist; refused/other spikes can mean an upstream problem.")
     return b.save("pihole.json")
@@ -538,7 +602,73 @@ def piaware():
     return b.save("piaware.json")
 
 
+# ─────────────────────────────────────────────────────────────── TP-Link Deco mesh
+def deco():
+    b = Board("deco", "Deco mesh", ["deco", "network"], refresh="1m", time_from="now-24h",
+              description="TP-Link Deco mesh via Home Assistant (ha-tplink-deco) and HA's /api/prometheus "
+                          "(job homeassistant). Main unit: basement, 192.168.68.1.")
+
+    def m(metric, name_re, exclude=""):
+        """A Deco sensor matched on friendly_name ("<Unit> Deco ..."), with a `unit` label (Basement, Hallway).
+        The bedroom unit is retired but still on the Deco account, so it's left out."""
+        skip = "Bedroom.*" + (f"|{exclude}" if exclude else "")
+        sel = f'{metric}{{job="homeassistant",friendly_name=~"{name_re}",friendly_name!~"{skip}"}}'
+        return f'label_replace({sel}, "unit", "$1", "friendly_name", "(\\\\w+) Deco.*")'
+
+    online = m("hass_binary_sensor_state", ".* Deco Deco online")
+    internet = m("hass_binary_sensor_state", ".* Deco Internet online")
+    clients = m("hass_sensor_state", ".* Deco Connected clients")
+    rate = "hass_sensor_data_rate_kb_per_s"                       # HA reports kB/s; * 1000 for Grafana's Bps
+    total_down = f'1000 * {m(rate, ".* Deco Total Down")}'
+    total_up = f'1000 * {m(rate, ".* Deco Total Up")}'
+    unit_down = f'1000 * {m(rate, ".* Deco .* Down", exclude=".* Total .*")}'
+    unit_up = f'1000 * {m(rate, ".* Deco .* Up", exclude=".* Total .*")}'
+    cpu = m("hass_sensor_unit_percent", ".* Deco CPU usage")
+    mem = m("hass_sensor_unit_percent", ".* Deco Memory usage")
+    backhaul = m("hass_sensor_unit_mbit_per_s", ".* Deco Backhaul speed")
+    api = m("hass_sensor_duration_ms", ".* Deco (Deco|Client) API response time")
+    each = dict(legend="{{unit}}", text_mode="value_and_name")
+    per_poll = "Sum of the unit's clients, as of the integration's last poll (not a smooth rate)."
+
+    b.row("Overview")
+    b.stat("HA scrape", 'up{job="homeassistant"}', w=3, th=steps(RED, (1, GREEN)), mappings=ok_bad("UP", "DOWN"),
+           desc="DOWN = Prometheus can't read HA's /api/prometheus: HA down, or secrets/homeassistant.token "
+                "revoked (profile > Security).")
+    b.stat("Units", online, w=5, th=steps(RED, (1, GREEN)), mappings=ok_bad("ONLINE", "OFFLINE"), **each)
+    b.stat("Internet", internet, w=4, th=steps(RED, (1, GREEN)), mappings=ok_bad("UP", "DOWN"), **each,
+           desc="The unit's own view of the WAN.")
+    b.stat("Clients", f"sum({clients})", w=3, graph=True, th=steps("text"))
+    b.stat("Down now", f"sum({total_down})", w=3, unit="Bps", graph=True, th=steps("text"))
+    b.stat("Up now", f"sum({total_up})", w=3, unit="Bps", graph=True, th=steps("text"))
+    b.stat("Main CPU", cpu, w=3, unit="percent", decimals=0, th=steps(GREEN, (70, YELLOW), (90, RED)),
+           desc="Basement (main) unit only; the satellites don't report CPU/memory.")
+    b.stat("Clients per unit", clients, w=8, th=steps("text"), **each)
+    b.stat("Main memory", mem, w=4, unit="percent", decimals=0, th=steps(GREEN, (80, YELLOW), (90, RED)))
+    b.stat("Backhaul", backhaul, w=6, unit="Mbits", decimals=0, th=steps(RED, (100, YELLOW), (1000, GREEN)),
+           **each, desc="Satellite link to the main unit. 2500 = 2.5 GbE wired.")
+    b.stat("API response", f"max({api})", w=6, unit="ms", decimals=1, th=steps(GREEN, (10000, YELLOW), (20000, RED)),
+           desc="How long the Deco takes to answer the integration. Slow or rising = the main unit is struggling.")
+
+    b.row("Traffic")
+    b.ts("Internet throughput", [target(total_down, "down"), target(f"-1 * {total_up}", "up")], w=12, h=8,
+         unit="Bps", legend_calcs=("mean", "max"), custom={"axisSoftMin": None},
+         desc="Upload is drawn below zero. " + per_poll)
+    b.ts("Clients per unit", target(clients, "{{unit}}"), w=12, h=8, stack=True, fill=40,
+         legend_calcs=("mean", "max"))
+    b.ts("Download per unit", target(unit_down, "{{unit}}"), w=12, h=8, unit="Bps", stack=True, fill=40,
+         legend_calcs=("mean", "max"), desc=per_poll)
+    b.ts("Upload per unit", target(unit_up, "{{unit}}"), w=12, h=8, unit="Bps", stack=True, fill=40,
+         legend_calcs=("mean", "max"), desc=per_poll)
+
+    b.row("Main unit")
+    b.ts("CPU / memory", [target(cpu, "CPU"), target(mem, "memory")], w=12, h=8, unit="percent", max_=100,
+         legend_calcs=("mean", "max"))
+    b.ts("Integration API response time", target(api, "{{friendly_name}}"), w=12, h=8, unit="ms",
+         legend_calcs=("mean", "max"))
+    return b.save("deco.json")
+
+
 if __name__ == "__main__":
-    for fn in (storage, containers, traefik, pihole, piaware):
+    for fn in (storage, containers, traefik, pihole, piaware, deco):
         d = fn()
         print(f"{d['uid']}.json: {sum(p['type'] != 'row' for p in d['panels'])} panels")
