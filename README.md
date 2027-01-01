@@ -5,6 +5,8 @@ Home server configuration. Checked into git. Secrets encrypted with SOPS+age.
 **Server** (Ubuntu): Portainer, Plex, PhotoPrism, Home Assistant, Grafana+Prometheus+cAdvisor, Samba (tank + files + Time Machine), nightly NVMe→ZFS backup
 **Pi Zero 2 W**: Pi-hole, AirPrint — see `pi/`
 
+Architecture diagrams: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+
 ## Services
 
 All HTTP services are routed through Traefik (ports 80/443). HTTP redirects to HTTPS automatically.
@@ -105,6 +107,17 @@ Media, photos and documents live on the ZFS pool (`/tank/...`), not on the NVMe.
 Install / re-install (runs once, tests a restore, then enables the timer): `make install-backup`.
 Run now: `sudo systemctl start nvme-backup`. Status: `systemctl list-timers nvme-backup.timer`, `journalctl -u nvme-backup`.
 
+### Pi-hole
+
+- **Sync:** the `nebula-sync` container copies dns1's Pi-hole setup to dns2 every 15 minutes (at :07, :22, :37, :52): blocklists,
+  allow/deny lists, groups, clients and DNS settings (upstreams, local DNS records, CNAMEs), but not dns2's own
+  interface or web port. **Make Pi-hole changes on dns1 only**; anything changed on dns2 gets overwritten. dns2
+  needs `webserver.api.app_sudo = true`. Failures push to ntfy. Logs: `docker logs nebula-sync`.
+- **Backup:** the `pihole-backup` container saves a Teleporter export of each Pi-hole to `/data/pihole-backups`
+  at 03:00 (30 days kept), and the nightly NVMe backup copies it to ZFS. Run now:
+  `docker exec pihole-backup /backup.sh --once`. Restore: Pi-hole web UI → Settings → Teleporter → Import.
+- Both read `secrets/pihole-sync.env` (the same app passwords as the exporters).
+
 ## Disk health & alerts
 
 `host/disk-health/` — systemd timer (every 5 min) that reads SMART from every disk (`smartctl -d sat` for the
@@ -120,7 +133,8 @@ Long-term SMART history comes from `smartd` (package `smartmontools`), which log
 
 Alerts are Grafana-managed and provisioned from `services/grafana/provisioning/alerting/`: `rules.yml` (pool not
 ONLINE, disk missing, data/I/O errors, SMART failures and rising counters, temperature, NVMe wear, scrub overdue,
-stale metrics, NVMe backup failed), `contact-points.yml` and `policies.yml`. They push to [ntfy](https://ntfy.sh):
+stale metrics, NVMe backup failed; UPS on battery, battery low/shutting down, UPS problem flags, UPS unreachable),
+`contact-points.yml` and `policies.yml`. They push to [ntfy](https://ntfy.sh):
 install the ntfy app and subscribe to the topic in `NTFY_URL` (`secrets/grafana.env`). Critical alerts are urgent
 priority and repeat every 4 h; warnings repeat every 12 h. Edit the files and `make restart s=grafana`; rules
 provisioned this way are read-only in the Grafana UI.
@@ -128,6 +142,13 @@ provisioned this way are read-only in the Grafana UI.
 To check the phone side, send a test push with `scripts/test-alert.sh <critical|warning> [message]`.
 
 These alerts run on this box, so they can't report the box itself being down.
+
+## UPS (NUT client)
+
+The UPS is on watchdog (192.168.68.94), which runs the NUT server; this host is a `secondary` client and shuts
+itself down when the battery is low or watchdog orders it. `secrets/nut.env` (from `nut.env.example`) holds the UPS
+name and login; `make install-nut-client` writes `/etc/nut/` from it and starts `nut-monitor`. upsd on watchdog must
+listen on the LAN (`LISTEN 0.0.0.0 3493` in `upsd.conf`). Check: `upsc <ups>@192.168.68.94`, `journalctl -u nut-monitor`.
 
 ## Time Machine setup (Mac)
 
@@ -149,9 +170,10 @@ Provisioned from `services/grafana/dashboards/` into the **Homelab** folder (rea
 | Storage & backups | Pool/disk/SMART status tiles, scrubs, NVMe backup, capacity per dataset and snapshot, disk temps and I/O, ARC | disk-health + nvme-backup textfile metrics, node_exporter |
 | Containers | Memory/CPU/network/disk per container, memory vs `mem_limit`, PSI memory pressure, OOM kills, uptime | cAdvisor |
 | Traefik | Requests, 4xx/5xx, p95 latency, bandwidth per service; cert expiry | Traefik's metrics entrypoint (`:8082`, not published) |
-| Pi-hole | Queries, blocked %, cache hits, upstream latency, top clients/domains, blocklist size | `pihole-exporter` (runs here, polls the Pi's FTL API on `:8080`) |
+| Pi-hole | Queries, blocked %, cache hits, upstream latency, top clients/domains, blocklist size | `pihole-exporter-dns1` (dns1, `:80`) and `pihole-exporter-dns2` (dns2, `:8080`); both run here and poll each Pi's FTL API with an app password from `secrets/` |
 | PiAware | Aircraft count, max range, messages/s, signal/noise/gain, strong-signal %, dropped samples, dump1090 CPU | `piaware-exporter` (json-exporter, runs here, reads SkyAware's JSON from `piaware.local`) |
 | Node Exporter Full | Everything about the host | [grafana.com #1860](https://grafana.com/grafana/dashboards/1860), downloaded as-is |
+| Prometheus NUT Exporter for DRuggeri | UPS status, charge, runtime, load, power, voltages | `nut-exporter` reading the NUT server on watchdog. [grafana.com #19308](https://grafana.com/grafana/dashboards/19308) rev 4 with the datasource uid set and the two status panels' queries fixed |
 | Hot tub | Spa controller | ESP32 bridge |
 
 Storage, Containers, Traefik, Pi-hole and PiAware are generated by `services/grafana/dashboards/gen.py`: edit it, run `python3 gen.py`, then
@@ -167,6 +189,11 @@ make logs s=plex               # follow service logs
 make update                    # after merging a Renovate PR: git pull, pull images, recreate
 make edit-secrets f=secrets/grafana.env.enc   # edit encrypted file in-place
 ```
+
+**Local additions:** `docker-compose.override.yml` (gitignored) is loaded automatically by every `docker compose`
+command, so it can add machine-local services that live outside this repo. It can also mount a rules file over
+`services/grafana/provisioning/alerting/local.yml`, an empty placeholder that has to exist because the provisioning
+folder is mounted read-only. If the override points at files that are missing, compose fails; delete the override.
 
 ## Image updates & supply chain
 

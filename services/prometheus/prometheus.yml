@@ -15,18 +15,85 @@ scrape_configs:
     static_configs:
       - targets: ['cadvisor:8080']
 
-  # Pi-hole on the Pi via pihole-exporter. Dashboard: grafana/dashboards/pihole.json
+  # Pi-hole on dns1 and dns2, one pihole-exporter each. Dashboard: grafana/dashboards/pihole.json
   - job_name: pihole
     scrape_interval: 30s
     static_configs:
-      - targets: ['pihole-exporter:9617']
+      - targets: ['pihole-exporter-dns1:9617']
         labels:
-          instance: pinet
+          instance: dns1
+      - targets: ['pihole-exporter-dns2:9617']
+        labels:
+          instance: dns2
+
+  # DNS probes of each Pi-hole via blackbox-exporter. Every probe counts as a query in Pi-hole's stats, so
+  # they're slow on purpose (~1,080 queries/day per Pi). Keep intervals under 5m or graphs get gaps.
+  - job_name: dns-probe-cached
+    scrape_interval: 2m
+    metrics_path: /probe
+    params: {module: [dns_cached]}
+    static_configs: &dns_targets
+      - targets: ['192.168.68.93:53']
+        labels: {instance: dns1}
+      - targets: ['192.168.68.82:53']
+        labels: {instance: dns2}
+    relabel_configs: &dns_relabel
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_module]
+        regex: dns_(.*)
+        target_label: kind           # cached / blocked
+      - target_label: job
+        replacement: dns-probe
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+  - job_name: dns-probe-blocked
+    scrape_interval: 4m
+    metrics_path: /probe
+    params: {module: [dns_blocked]}
+    static_configs: *dns_targets
+    relabel_configs: *dns_relabel
 
   # Request rate/errors/latency per service (metrics entrypoint, not published on the host). Dashboard: grafana/dashboards/traefik.json
   - job_name: traefik
     static_configs:
       - targets: ['traefik:8082']
+
+  # UPS on watchdog (192.168.68.94) via nut-exporter; without ?ups= it reads the server's only UPS
+  # (more than one is an error: add params: {ups: [name]} per job). Dashboard: grafana/dashboards/nut.json
+  - job_name: nut
+    metrics_path: /ups_metrics
+    static_configs:
+      - targets: ['nut-exporter:9199']
+        labels:
+          instance: watchdog
+          ups: ups                       # the exporter sets no ups label; every dashboard query filters on it
+
+  # node_exporter (Debian's prometheus-node-exporter package, :9100) on the Pis: SD card, disk, temperature,
+  # undervoltage. piaware by name because its DHCP address moves (was .67, now .71).
+  - job_name: pi
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['192.168.68.93:9100']
+        labels: {instance: dns1}
+      - targets: ['192.168.68.82:9100']
+        labels: {instance: dns2}
+      - targets: ['192.168.68.94:9100']
+        labels: {instance: watchdog}
+      - targets: ['piaware.local:9100']
+        labels: {instance: piaware}
+
+  # Home Assistant's prometheus integration; carries the TP-Link Deco mesh (HACS tplink_deco) units and clients.
+  # HA is on the host network. Token: HA profile > Security > long-lived token, in secrets/homeassistant.token.
+  - job_name: homeassistant
+    scrape_interval: 60s
+    metrics_path: /api/prometheus
+    authorization:
+      credentials_file: /etc/prometheus/homeassistant.token
+    static_configs:
+      - targets: ['host-gateway:8123']
+        labels:
+          instance: homeassistant
 
   # ESP32-S3 RS485 bridge on the hot tub (192.168.68.87). Dashboard: grafana/dashboards/hottub.json
   - job_name: hottub

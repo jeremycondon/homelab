@@ -1,5 +1,6 @@
-# Routes to the Pi Zero 2 W ("pinet", 192.168.68.82 — static DHCP lease).
-# nginx on the Pi serves both sites on :80 by Host name; Traefik passes the
+# Routes to the Pi Zero 2 W ("dns2", 192.168.68.82 — DHCP reservation on its USB Ethernet adapter).
+# Pi-hole now routes to dns1 (192.168.68.93) instead.
+# nginx on the Zero serves its sites on :80 by Host name; Traefik passes the
 # original Host header and sets X-Forwarded-For/-Proto by default.
 # TLS comes from the *.DOMAIN wildcard cert (no certresolver needed here).
 # DOMAIN is read from the traefik container's environment (docker-compose.yml).
@@ -8,7 +9,7 @@ http:
     pihole:
       rule: 'Host(`pihole.{{ env "DOMAIN" }}`)'
       entryPoints: [websecure]
-      service: pi-nginx
+      service: dns1-pihole   # Pi-hole v6 on dns1 (192.168.68.93), no nginx; UI is at /admin/
       tls: {}
     cups:
       rule: 'Host(`cups.{{ env "DOMAIN" }}`)'
@@ -17,6 +18,10 @@ http:
       tls: {}
 
   services:
+    dns1-pihole:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.68.93:80"
     pi-nginx:
       loadBalancer:
         servers:

@@ -7,6 +7,18 @@ default_config:
 # .storage/http and are managed under Settings > System > Network. Current values:
 # use_x_forwarded_for: true, trusted_proxies: 172.20.0.0/16 (homelab network), 127.0.0.1
 
+# /api/prometheus, scraped by Prometheus (job homeassistant) with a long-lived token from
+# secrets/homeassistant.token. Exists for the TP-Link Deco integration (HACS tplink_deco):
+# Deco CPU/memory sensors and one device_tracker per client.
+# Several Deco sensors (cpu/memory, backhaul, api response time) are disabled by default; enable them in the UI.
+# Per-client device_trackers are left disabled (69 of them); the per-unit connected_clients sensors are enough.
+prometheus:
+  namespace: hass
+  filter:
+    include_entity_globs:
+      - sensor.*deco*
+      - binary_sensor.*deco*
+
 automation: !include automations.yaml
 script: !include scripts.yaml
 scene: !include scenes.yaml

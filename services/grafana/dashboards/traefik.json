@@ -519,7 +519,7 @@
           "legendFormat": "{{service}} 5xx"
         },
         {
-          "refId": "A",
+          "refId": "B",
           "datasource": {
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"

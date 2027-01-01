@@ -5,6 +5,7 @@
 # Decrypted secrets — never commit plaintext
 secrets/*.env
 secrets/*.yml
+secrets/*.token
 !secrets/*.example
 !secrets/*.enc
 
@@ -16,3 +17,6 @@ secrets/*.yml
 *.swp
 *~
 
+
+# Machine-local compose additions (e.g. private services kept in another repo)
+docker-compose.override.yml

@@ -1,4 +1,4 @@
-.PHONY: help up down restart ps logs bootstrap encrypt-secrets decrypt-secrets edit-secrets pull update install-backup install-disk-health
+.PHONY: help up down restart ps logs bootstrap encrypt-secrets decrypt-secrets edit-secrets pull update install-backup install-disk-health install-nut-client
 
 help:
 	@echo ""
@@ -12,6 +12,7 @@ help:
 	@echo "  make logs s=<service>    Follow logs (e.g. make logs s=plex)"
 	@echo "  make install-backup      Install/enable nightly NVMe->ZFS backup (runs once + restore test)"
 	@echo "  make install-disk-health Install/enable 5-min SMART + ZFS pool health metrics (alerts in Grafana)"
+	@echo "  make install-nut-client  Shut this host down cleanly on low UPS battery (NUT client of watchdog)"
 	@echo "  make decrypt-secrets     Decrypt *.enc -> plaintext (needed after clone/restore)"
 	@echo "  make encrypt-secrets     Encrypt plaintext secrets -> *.enc (before committing)"
 	@echo "  make edit-secrets f=<f>  Edit an encrypted file in-place (e.g. make edit-secrets f=secrets/grafana.env.enc)"
@@ -25,6 +26,9 @@ install-backup:
 
 install-disk-health:
 	sudo bash host/disk-health/install-disk-health.sh
+
+install-nut-client:
+	sudo bash host/nut-client/install-nut-client.sh
 
 up:
 	docker compose up -d $(s)
@@ -59,7 +63,8 @@ decrypt-secrets:
 	@if ! ls secrets/*.enc 1>/dev/null 2>&1; then echo "No encrypted secrets found."; exit 0; fi
 	@for f in secrets/*.enc; do \
 		out="$${f%.enc}"; \
-		sops --decrypt "$$f" > "$$out"; \
+		case "$$out" in *.env) t=dotenv;; *.yml) t=yaml;; *) t=binary;; esac; \
+		sops --decrypt --input-type $$t --output-type $$t "$$f" > "$$out"; \
 		echo "  $$f -> $$out"; \
 	done
 	@echo "Done. Plaintext files are gitignored."
@@ -71,7 +76,7 @@ encrypt-secrets:
 		echo "  Then paste the public key into .sops.yaml"; \
 		exit 1; \
 	fi
-	@for f in $$(find secrets -maxdepth 1 \( -name "*.env" -o -name "*.yml" \) ! -name "*.example"); do \
+	@for f in $$(find secrets -maxdepth 1 \( -name "*.env" -o -name "*.yml" -o -name "*.token" \) ! -name "*.example"); do \
 		sops --encrypt "$$f" > "$$f.enc"; \
 		echo "  $$f -> $$f.enc"; \
 	done

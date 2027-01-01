@@ -1,0 +1,2 @@
+# Mount point for private, machine-local dashboards (see docker-compose.override.yml, gitignored).
+# Keep this folder empty in the repo: Grafana loads any *.json mounted here into the Homelab folder.

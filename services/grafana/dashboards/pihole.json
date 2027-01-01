@@ -6,7 +6,7 @@
     "pihole",
     "dns"
   ],
-  "description": "Pi-hole on the Pi Zero (192.168.68.82) via pihole-exporter. '\u2026today' counters are Pi-hole's rolling 24 h window, not since midnight.",
+  "description": "Pi-hole on dns1 (192.168.68.93) and dns2 (192.168.68.82), one pihole-exporter each. '\u2026today' counters are Pi-hole's rolling 24 h window, not since midnight.",
   "editable": false,
   "schemaVersion": 39,
   "refresh": "1m",
@@ -20,18 +20,324 @@
     "list": []
   },
   "templating": {
-    "list": []
+    "list": [
+      {
+        "name": "pi",
+        "label": "Pi",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "PBFA97CFB590B2093"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "query": {
+          "query": "label_values(up{job=\"pihole\"}, instance)",
+          "refId": "pi"
+        },
+        "definition": "label_values(up{job=\"pihole\"}, instance)",
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      },
+      {
+        "name": "client",
+        "label": "Client",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "PBFA97CFB590B2093"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "query": {
+          "query": "label_values(pihole_top_sources{job=\"pihole\",instance=~\"$pi\"}, source)",
+          "refId": "client"
+        },
+        "definition": "label_values(pihole_top_sources{job=\"pihole\",instance=~\"$pi\"}, source)",
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      }
+    ]
   },
   "panels": [
     {
       "type": "row",
-      "title": "Overview",
+      "title": "Combined (selected Pis)",
       "collapsed": false,
       "panels": [],
       "id": 1,
       "gridPos": {
         "x": 0,
         "y": 0,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Queries (24 h)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "sum(pihole_dns_queries_today{job=\"pihole\",instance=~\"$pi\"})",
+          "legendFormat": "__auto"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Blocked (24 h)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "sum(pihole_ads_blocked_today{job=\"pihole\",instance=~\"$pi\"})",
+          "legendFormat": "__auto"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Blocked %",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "100 * sum(pihole_ads_blocked_today{job=\"pihole\",instance=~\"$pi\"}) / clamp_min(sum(pihole_dns_queries_today{job=\"pihole\",instance=~\"$pi\"}), 1)",
+          "legendFormat": "__auto"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Cache hit %",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "100 * sum(pihole_queries_cached{job=\"pihole\",instance=~\"$pi\"}) / clamp_min(sum(pihole_dns_queries_today{job=\"pihole\",instance=~\"$pi\"}), 1)",
+          "legendFormat": "__auto"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "row",
+      "title": "Per Pi",
+      "collapsed": false,
+      "panels": [],
+      "id": 6,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
         "w": 24,
         "h": 1
       }
@@ -51,8 +357,8 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "pihole_status{job=\"pihole\"}",
-          "legendFormat": "__auto",
+          "expr": "pihole_status{job=\"pihole\",instance=~\"$pi\"}",
+          "legendFormat": "{{instance}}",
           "instant": true,
           "range": false
         }
@@ -105,23 +411,23 @@
         },
         "colorMode": "background",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "value_and_name",
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
       },
-      "id": 2,
+      "id": 7,
       "gridPos": {
         "x": 0,
-        "y": 1,
-        "w": 4,
+        "y": 6,
+        "w": 6,
         "h": 4
       }
     },
     {
       "type": "stat",
       "title": "Exporter",
-      "description": "DOWN = Prometheus can't reach pihole-exporter. If this is UP but everything else is empty, the exporter can't reach the Pi's API (`docker logs pihole-exporter`).",
+      "description": "DOWN = Prometheus can't reach that Pi's exporter. UP doesn't prove the Pi is reachable: if the Pi is offline or the login fails, the exporter keeps serving old values (`docker logs pihole-exporter-dns1` / `-dns2`). Trust the DNS probe panels for whether the Pi is actually answering.",
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
@@ -133,8 +439,8 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "up{job=\"pihole\"}",
-          "legendFormat": "__auto",
+          "expr": "up{job=\"pihole\",instance=~\"$pi\"}",
+          "legendFormat": "{{instance}}",
           "instant": true,
           "range": false
         }
@@ -187,16 +493,16 @@
         },
         "colorMode": "background",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "value_and_name",
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
       },
-      "id": 3,
+      "id": 8,
       "gridPos": {
-        "x": 4,
-        "y": 1,
-        "w": 4,
+        "x": 6,
+        "y": 6,
+        "w": 6,
         "h": 4
       }
     },
@@ -215,8 +521,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "pihole_dns_queries_today{job=\"pihole\"}",
-          "legendFormat": "__auto"
+          "expr": "pihole_dns_queries_today{job=\"pihole\",instance=~\"$pi\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
@@ -245,76 +553,17 @@
           "values": false
         },
         "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
       },
-      "id": 4,
-      "gridPos": {
-        "x": 8,
-        "y": 1,
-        "w": 4,
-        "h": 4
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Blocked (24 h)",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "PBFA97CFB590B2093"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "PBFA97CFB590B2093"
-          },
-          "expr": "pihole_ads_blocked_today{job=\"pihole\"}",
-          "legendFormat": "__auto"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "center",
-        "orientation": "auto",
-        "wideLayout": true
-      },
-      "id": 5,
+      "id": 9,
       "gridPos": {
         "x": 12,
-        "y": 1,
-        "w": 4,
+        "y": 6,
+        "w": 6,
         "h": 4
       }
     },
@@ -333,8 +582,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "pihole_ads_percentage_today{job=\"pihole\"}",
-          "legendFormat": "__auto"
+          "expr": "pihole_ads_percentage_today{job=\"pihole\",instance=~\"$pi\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
@@ -365,24 +616,24 @@
           "values": false
         },
         "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
       },
-      "id": 6,
+      "id": 10,
       "gridPos": {
-        "x": 16,
-        "y": 1,
-        "w": 4,
+        "x": 18,
+        "y": 6,
+        "w": 6,
         "h": 4
       }
     },
     {
       "type": "stat",
       "title": "Domains on blocklists",
-      "description": "Gravity size. A sudden drop to ~0 means a blocklist update failed.",
+      "description": "Gravity size. A sudden drop to ~0 means a blocklist update failed. Different on each Pi = their lists aren't in sync.",
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
@@ -394,8 +645,8 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "pihole_domains_being_blocked{job=\"pihole\"}",
-          "legendFormat": "__auto",
+          "expr": "pihole_domains_being_blocked{job=\"pihole\",instance=~\"$pi\"}",
+          "legendFormat": "{{instance}}",
           "instant": true,
           "range": false
         }
@@ -428,23 +679,23 @@
         },
         "colorMode": "background",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "value_and_name",
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
       },
-      "id": 7,
+      "id": 11,
       "gridPos": {
-        "x": 20,
-        "y": 1,
-        "w": 4,
+        "x": 0,
+        "y": 10,
+        "w": 6,
         "h": 4
       }
     },
     {
       "type": "stat",
       "title": "Clients (24 h)",
-      "description": "Devices that asked Pi-hole something. If this stays at 1 (the Pi itself), DHCP isn't handing Pi-hole out as the DNS server yet.",
+      "description": "Devices that asked each Pi something. Not added up: most devices use both.",
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
@@ -456,8 +707,8 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "pihole_unique_clients{job=\"pihole\"}",
-          "legendFormat": "__auto",
+          "expr": "pihole_unique_clients{job=\"pihole\",instance=~\"$pi\"}",
+          "legendFormat": "{{instance}}",
           "instant": true,
           "range": false
         }
@@ -489,79 +740,16 @@
         },
         "colorMode": "background",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "value_and_name",
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
       },
-      "id": 8,
+      "id": 12,
       "gridPos": {
-        "x": 0,
-        "y": 5,
-        "w": 4,
-        "h": 4
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Cache hit %",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "PBFA97CFB590B2093"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "PBFA97CFB590B2093"
-          },
-          "expr": "100 * pihole_queries_cached{job=\"pihole\"} / clamp_min(pihole_dns_queries_today{job=\"pihole\"}, 1)",
-          "legendFormat": "__auto",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "decimals": 0,
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "background",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "center",
-        "orientation": "auto",
-        "wideLayout": true
-      },
-      "id": 9,
-      "gridPos": {
-        "x": 4,
-        "y": 5,
-        "w": 4,
+        "x": 6,
+        "y": 10,
+        "w": 6,
         "h": 4
       }
     },
@@ -580,15 +768,15 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max(pihole_forward_destinations_responsetime{job=\"pihole\",destination!~\"cache|blocklist|other\"})",
-          "legendFormat": "__auto",
+          "expr": "max by (instance) (pihole_forward_destinations_responsetime{job=\"pihole\",instance=~\"$pi\",destination!~\"cache|blocklist|other\"})",
+          "legendFormat": "{{instance}}",
           "instant": true,
           "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "ms",
+          "unit": "s",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -598,11 +786,11 @@
               },
               {
                 "color": "#EAB839",
-                "value": 50
+                "value": 0.05
               },
               {
                 "color": "red",
-                "value": 200
+                "value": 0.2
               }
             ]
           },
@@ -623,77 +811,16 @@
         },
         "colorMode": "background",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "value_and_name",
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
       },
-      "id": 10,
-      "gridPos": {
-        "x": 8,
-        "y": 5,
-        "w": 4,
-        "h": 4
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Unique domains (24 h)",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "PBFA97CFB590B2093"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "PBFA97CFB590B2093"
-          },
-          "expr": "pihole_unique_domains{job=\"pihole\"}",
-          "legendFormat": "__auto",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "background",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "center",
-        "orientation": "auto",
-        "wideLayout": true
-      },
-      "id": 11,
+      "id": 13,
       "gridPos": {
         "x": 12,
-        "y": 5,
-        "w": 4,
+        "y": 10,
+        "w": 6,
         "h": 4
       }
     },
@@ -712,8 +839,8 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "pihole_queries_forwarded{job=\"pihole\"}",
-          "legendFormat": "__auto",
+          "expr": "pihole_queries_forwarded{job=\"pihole\",instance=~\"$pi\"}",
+          "legendFormat": "{{instance}}",
           "instant": true,
           "range": false
         }
@@ -745,16 +872,77 @@
         },
         "colorMode": "background",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "value_and_name",
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
       },
-      "id": 12,
+      "id": 14,
       "gridPos": {
-        "x": 16,
-        "y": 5,
-        "w": 4,
+        "x": 18,
+        "y": 10,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Unique domains (24 h)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "pihole_unique_domains{job=\"pihole\",instance=~\"$pi\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "id": 15,
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
         "h": 4
       }
     },
@@ -773,8 +961,8 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "pihole_clients_ever_seen{job=\"pihole\"}",
-          "legendFormat": "__auto",
+          "expr": "pihole_clients_ever_seen{job=\"pihole\",instance=~\"$pi\"}",
+          "legendFormat": "{{instance}}",
           "instant": true,
           "range": false
         }
@@ -806,16 +994,16 @@
         },
         "colorMode": "background",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "value_and_name",
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
       },
-      "id": 13,
+      "id": 16,
       "gridPos": {
-        "x": 20,
-        "y": 5,
-        "w": 4,
+        "x": 12,
+        "y": 14,
+        "w": 12,
         "h": 4
       }
     },
@@ -824,10 +1012,10 @@
       "title": "Traffic",
       "collapsed": false,
       "panels": [],
-      "id": 14,
+      "id": 17,
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 18,
         "w": 24,
         "h": 1
       }
@@ -847,17 +1035,17 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "clamp_min(delta(pihole_dns_queries_today{job=\"pihole\"}[$__interval]), 0)",
-          "legendFormat": "all"
+          "expr": "clamp_min(delta(pihole_dns_queries_today{job=\"pihole\",instance=~\"$pi\"}[$__interval]), 0)",
+          "legendFormat": "{{instance}} all"
         },
         {
-          "refId": "A",
+          "refId": "B",
           "datasource": {
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "clamp_min(delta(pihole_ads_blocked_today{job=\"pihole\"}[$__interval]), 0)",
-          "legendFormat": "blocked"
+          "expr": "clamp_min(delta(pihole_ads_blocked_today{job=\"pihole\",instance=~\"$pi\"}[$__interval]), 0)",
+          "legendFormat": "{{instance}} blocked"
         }
       ],
       "fieldConfig": {
@@ -878,23 +1066,7 @@
             "mode": "palette-classic"
           }
         },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "blocked"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "red"
-                }
-              }
-            ]
-          }
-        ]
+        "overrides": []
       },
       "options": {
         "legend": {
@@ -911,10 +1083,10 @@
           "sort": "desc"
         }
       },
-      "id": 15,
+      "id": 18,
       "gridPos": {
         "x": 0,
-        "y": 10,
+        "y": 19,
         "w": 16,
         "h": 8
       },
@@ -935,8 +1107,8 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "pihole_ads_percentage_today{job=\"pihole\"}",
-          "legendFormat": "blocked %"
+          "expr": "pihole_ads_percentage_today{job=\"pihole\",instance=~\"$pi\"}",
+          "legendFormat": "{{instance}}"
         }
       ],
       "fieldConfig": {
@@ -975,10 +1147,10 @@
           "sort": "desc"
         }
       },
-      "id": 16,
+      "id": 19,
       "gridPos": {
         "x": 16,
-        "y": 10,
+        "y": 19,
         "w": 8,
         "h": 8
       }
@@ -998,7 +1170,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "pihole_forward_destinations{job=\"pihole\"}",
+          "expr": "sum by (destination_name) (pihole_forward_destinations{job=\"pihole\",instance=~\"$pi\"})",
           "legendFormat": "{{destination_name}}"
         }
       ],
@@ -1037,10 +1209,10 @@
           "sort": "desc"
         }
       },
-      "id": 17,
+      "id": 20,
       "gridPos": {
         "x": 0,
-        "y": 18,
+        "y": 27,
         "w": 12,
         "h": 8
       }
@@ -1060,13 +1232,13 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "pihole_forward_destinations_responsetime{job=\"pihole\",destination!~\"cache|blocklist|other\"}",
-          "legendFormat": "{{destination_name}}"
+          "expr": "pihole_forward_destinations_responsetime{job=\"pihole\",instance=~\"$pi\",destination!~\"cache|blocklist|other\"}",
+          "legendFormat": "{{instance}} {{destination_name}} ({{destination}})"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "ms",
+          "unit": "s",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 1,
@@ -1101,31 +1273,31 @@
           "sort": "desc"
         }
       },
-      "id": 18,
+      "id": 21,
       "gridPos": {
         "x": 12,
-        "y": 18,
+        "y": 27,
         "w": 12,
         "h": 8
       }
     },
     {
       "type": "row",
-      "title": "Breakdown (last 24 h)",
+      "title": "Per client ($client)",
       "collapsed": false,
       "panels": [],
-      "id": 19,
+      "id": 22,
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 35,
         "w": 24,
         "h": 1
       }
     },
     {
       "type": "bargauge",
-      "title": "Top clients",
-      "description": "",
+      "title": "Queries (24 h)",
+      "description": "Only each Pi's top ~10 clients are exported, so a quiet device may be missing. Summed over the selected Pis.",
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
@@ -1137,192 +1309,8 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "topk(10, pihole_top_sources{job=\"pihole\"})",
-          "legendFormat": "{{source_name}} ({{source}})",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "continuous-BlPu"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "showUnfilled": true,
-        "valueMode": "color",
-        "namePlacement": "left",
-        "sizing": "auto"
-      },
-      "id": 20,
-      "gridPos": {
-        "x": 0,
-        "y": 27,
-        "w": 8,
-        "h": 9
-      }
-    },
-    {
-      "type": "bargauge",
-      "title": "Top domains",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "PBFA97CFB590B2093"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "PBFA97CFB590B2093"
-          },
-          "expr": "topk(10, pihole_top_queries{job=\"pihole\"})",
-          "legendFormat": "{{domain}}",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "continuous-BlPu"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "showUnfilled": true,
-        "valueMode": "color",
-        "namePlacement": "left",
-        "sizing": "auto"
-      },
-      "id": 21,
-      "gridPos": {
-        "x": 8,
-        "y": 27,
-        "w": 8,
-        "h": 9
-      }
-    },
-    {
-      "type": "bargauge",
-      "title": "Top blocked domains",
-      "description": "Empty until Pi-hole has blocked something.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "PBFA97CFB590B2093"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "PBFA97CFB590B2093"
-          },
-          "expr": "topk(10, pihole_top_ads{job=\"pihole\"})",
-          "legendFormat": "{{domain}}",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "red"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "showUnfilled": true,
-        "valueMode": "color",
-        "namePlacement": "left",
-        "sizing": "auto"
-      },
-      "id": 22,
-      "gridPos": {
-        "x": 16,
-        "y": 27,
-        "w": 8,
-        "h": 9
-      }
-    },
-    {
-      "type": "bargauge",
-      "title": "Query types",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "PBFA97CFB590B2093"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "PBFA97CFB590B2093"
-          },
-          "expr": "sort_desc(pihole_querytypes{job=\"pihole\"} > 0)",
-          "legendFormat": "{{type}}",
+          "expr": "sort_desc(sum by (source) (pihole_top_sources{job=\"pihole\",instance=~\"$pi\",source=~\"$client\"}))",
+          "legendFormat": "{{source}}",
           "instant": true,
           "range": false
         }
@@ -1369,8 +1357,8 @@
     },
     {
       "type": "bargauge",
-      "title": "Reply types",
-      "description": "nx_domain = name doesn't exist; refused/other spikes can mean an upstream problem.",
+      "title": "Blocked % (24 h)",
+      "description": "Only each Pi's top ~10 clients are exported, so a quiet device may be missing. Summed over the selected Pis.",
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
@@ -1382,7 +1370,779 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sort_desc(pihole_reply{job=\"pihole\"} > 0)",
+          "expr": "sort_desc(100 * (sum by (source) (pihole_top_sources_blocked{job=\"pihole\",instance=~\"$pi\",source=~\"$client\"}) or sum by (source) (pihole_top_sources{job=\"pihole\",instance=~\"$pi\",source=~\"$client\"}) * 0) / clamp_min(sum by (source) (pihole_top_sources{job=\"pihole\",instance=~\"$pi\",source=~\"$client\"}), 1))",
+          "legendFormat": "{{source}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 1,
+          "min": 0,
+          "max": 100,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto"
+      },
+      "id": 24,
+      "gridPos": {
+        "x": 12,
+        "y": 36,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Queries per interval by client",
+      "description": "Approximate, like Queries per interval above. Only each Pi's top ~10 clients are exported, so a quiet device may be missing. Summed over the selected Pis.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "sum by (source) (clamp_min(delta(pihole_top_sources{job=\"pihole\",instance=~\"$pi\",source=~\"$client\"}[$__interval]), 0))",
+          "legendFormat": "{{source}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 20,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum"
+          ],
+          "sortBy": "Sum",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 25,
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 16,
+        "h": 8
+      },
+      "interval": "5m"
+    },
+    {
+      "type": "timeseries",
+      "title": "Blocked % by client (24 h window)",
+      "description": "Only each Pi's top ~10 clients are exported, so a quiet device may be missing. Summed over the selected Pis.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "100 * (sum by (source) (pihole_top_sources_blocked{job=\"pihole\",instance=~\"$pi\",source=~\"$client\"}) or sum by (source) (pihole_top_sources{job=\"pihole\",instance=~\"$pi\",source=~\"$client\"}) * 0) / clamp_min(sum by (source) (pihole_top_sources{job=\"pihole\",instance=~\"$pi\",source=~\"$client\"}), 1)",
+          "legendFormat": "{{source}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ],
+          "sortBy": "Lastnotnull",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 26,
+      "gridPos": {
+        "x": 16,
+        "y": 44,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "row",
+      "title": "DNS probes (from jeremy-n100)",
+      "collapsed": false,
+      "panels": [],
+      "id": 27,
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Answering DNS",
+      "description": "Real lookup of example.com, every 2 min.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "probe_success{job=\"dns-probe\",instance=~\"$pi\",kind=\"cached\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "YES",
+                  "color": "green",
+                  "index": 0
+                },
+                "0": {
+                  "text": "NO",
+                  "color": "red",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "id": 28,
+      "gridPos": {
+        "x": 0,
+        "y": 53,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Blocking works",
+      "description": "doubleclick.net must come back as 0.0.0.0, every 4 min.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "probe_success{job=\"dns-probe\",instance=~\"$pi\",kind=\"blocked\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "YES",
+                  "color": "green",
+                  "index": 0
+                },
+                "0": {
+                  "text": "NO",
+                  "color": "red",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "id": 29,
+      "gridPos": {
+        "x": 6,
+        "y": 53,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Cached lookup",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "probe_dns_duration_seconds{job=\"dns-probe\",instance=~\"$pi\",kind=\"cached\",phase=\"request\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "#EAB839",
+                "value": 0.02
+              },
+              {
+                "color": "red",
+                "value": 0.1
+              }
+            ]
+          },
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "id": 30,
+      "gridPos": {
+        "x": 12,
+        "y": 53,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Blocked lookup",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "probe_dns_duration_seconds{job=\"dns-probe\",instance=~\"$pi\",kind=\"blocked\",phase=\"request\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "#EAB839",
+                "value": 0.02
+              },
+              {
+                "color": "red",
+                "value": 0.1
+              }
+            ]
+          },
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "id": 31,
+      "gridPos": {
+        "x": 18,
+        "y": 53,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Probe response time",
+      "description": "Includes the network path from this server, so Wi-Fi jitter on a Pi shows up here. For cache misses see Upstream response time.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "probe_dns_duration_seconds{job=\"dns-probe\",instance=~\"$pi\",phase=\"request\"}",
+          "legendFormat": "{{instance}} {{kind}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 32,
+      "gridPos": {
+        "x": 0,
+        "y": 57,
+        "w": 24,
+        "h": 8
+      }
+    },
+    {
+      "type": "row",
+      "title": "Breakdown (last 24 h)",
+      "collapsed": false,
+      "panels": [],
+      "id": 33,
+      "gridPos": {
+        "x": 0,
+        "y": 65,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Top clients",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "topk(10, sum by (source, source_name) (pihole_top_sources{job=\"pihole\",instance=~\"$pi\"}))",
+          "legendFormat": "{{source_name}} ({{source}})",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "continuous-BlPu"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto"
+      },
+      "id": 34,
+      "gridPos": {
+        "x": 0,
+        "y": 66,
+        "w": 8,
+        "h": 9
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Top domains",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "topk(10, sum by (domain) (pihole_top_queries{job=\"pihole\",instance=~\"$pi\"}))",
+          "legendFormat": "{{domain}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "continuous-BlPu"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto"
+      },
+      "id": 35,
+      "gridPos": {
+        "x": 8,
+        "y": 66,
+        "w": 8,
+        "h": 9
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Top blocked domains",
+      "description": "Empty until Pi-hole has blocked something.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "topk(10, sum by (domain) (pihole_top_ads{job=\"pihole\",instance=~\"$pi\"}))",
+          "legendFormat": "{{domain}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto"
+      },
+      "id": 36,
+      "gridPos": {
+        "x": 16,
+        "y": 66,
+        "w": 8,
+        "h": 9
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Query types",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "sort_desc(sum by (type) (pihole_querytypes{job=\"pihole\",instance=~\"$pi\"}) > 0)",
           "legendFormat": "{{type}}",
           "instant": true,
           "range": false
@@ -1420,10 +2180,71 @@
         "namePlacement": "left",
         "sizing": "auto"
       },
-      "id": 24,
+      "id": 37,
+      "gridPos": {
+        "x": 0,
+        "y": 75,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Reply types",
+      "description": "nx_domain = name doesn't exist; refused/other spikes can mean an upstream problem.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "sort_desc(sum by (type) (pihole_reply{job=\"pihole\",instance=~\"$pi\"}) > 0)",
+          "legendFormat": "{{type}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "continuous-BlPu"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto"
+      },
+      "id": 38,
       "gridPos": {
         "x": 12,
-        "y": 36,
+        "y": 75,
         "w": 12,
         "h": 8
       }

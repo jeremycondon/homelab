@@ -1,0 +1,9 @@
+[Unit]
+Description=Check that jeremy-n100 and its Grafana are up; ntfy if not
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/server-check
+ExecStart=/usr/local/sbin/server-check

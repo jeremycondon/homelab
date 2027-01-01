@@ -1,7 +1,9 @@
-# Disk, pool and backup alerts. Metrics: host/disk-health (disk_health.prom), host/nvme-backup (nvme_backup.prom)
-# and node_exporter's zfs collector. Notifications: contact-points.yml / policies.yml (ntfy).
+# Disk, pool, backup, DNS and UPS alerts. Metrics: host/disk-health (disk_health.prom), host/nvme-backup (nvme_backup.prom),
+# node_exporter's zfs collector, blackbox-exporter's DNS probes and nut-exporter. Notifications: contact-points.yml / policies.yml (ntfy).
 # Generated layout, one rule per block: A = PromQL instant query, C = threshold on A.
 # Templates use .Labels/.Values, never the dollar-sign forms: Grafana expands env vars in provisioning files.
+# execErrState: KeepLast everywhere, so a Prometheus restart doesn't page every rule at once: the
+# prometheus-unreachable rule (group meta) is the one place a query error pages, after 5 min.
 apiVersion: 1
 
 groups:
@@ -15,7 +17,7 @@ groups:
         condition: C
         for: 1m
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         labels:
           severity: critical
         annotations:
@@ -41,7 +43,7 @@ groups:
         condition: C
         for: 1m
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         labels:
           severity: critical
         annotations:
@@ -67,7 +69,7 @@ groups:
         condition: C
         for: 2m
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         labels:
           severity: critical
         annotations:
@@ -93,7 +95,7 @@ groups:
         condition: C
         for: 0s
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         labels:
           severity: critical
         annotations:
@@ -119,7 +121,7 @@ groups:
         condition: C
         for: 0s
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         labels:
           severity: critical
         annotations:
@@ -145,7 +147,7 @@ groups:
         condition: C
         for: 0s
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         labels:
           severity: critical
         annotations:
@@ -171,7 +173,7 @@ groups:
         condition: C
         for: 0s
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         labels:
           severity: warning
         annotations:
@@ -197,7 +199,7 @@ groups:
         condition: C
         for: 0s
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         labels:
           severity: warning
         annotations:
@@ -223,7 +225,7 @@ groups:
         condition: C
         for: 0s
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         labels:
           severity: warning
         annotations:
@@ -249,7 +251,7 @@ groups:
         condition: C
         for: 15m
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         labels:
           severity: warning
         annotations:
@@ -275,7 +277,7 @@ groups:
         condition: C
         for: 0s
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         labels:
           severity: warning
         annotations:
@@ -301,7 +303,7 @@ groups:
         condition: C
         for: 0s
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         labels:
           severity: warning
         annotations:
@@ -327,7 +329,7 @@ groups:
         condition: C
         for: 0s
         noDataState: OK
-        execErrState: Error
+        execErrState: KeepLast
         labels:
           severity: warning
         annotations:
@@ -340,6 +342,352 @@ groups:
               refId: A
               instant: true
               expr: "((1 - nvme_backup_last_success) + ((time() - nvme_backup_last_success_timestamp_seconds) > bool 108000)) or on () vector(1)"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+  # Pi-hole on dns1 (192.168.68.93) and dns2 (192.168.68.82), judged by blackbox's dns_cached probe (every 2 m),
+  # not pihole-exporter, which keeps serving stale stats when a Pi is down. max_over_time = every probe in the
+  # window failed, so a single network blip on one Pi doesn't page.
+  - orgId: 1
+    name: dns
+    folder: Homelab
+    interval: 1m
+    rules:
+      - uid: dns-server-down
+        title: "DNS server not answering"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pi-hole on {{ .Labels.instance }} hasn't answered a DNS query for 6 min; clients using it fall back to the other one. Check: dig @{{ if eq .Labels.instance \"dns1\" }}192.168.68.93{{ else }}192.168.68.82{{ end }} example.com"
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: PBFA97CFB590B2093
+            model:
+              refId: A
+              instant: true
+              expr: "1 - max by (instance) (max_over_time(probe_success{job=\"dns-probe\",kind=\"cached\"}[6m]))"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: dns-all-down
+        title: "Both DNS servers down"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels:
+          severity: critical
+        annotations:
+          summary: "Neither dns1 nor dns2 has answered a DNS query for 6 min: devices pointed at Pi-hole can't resolve names."
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: PBFA97CFB590B2093
+            model:
+              refId: A
+              instant: true
+              expr: "count(max by (instance) (max_over_time(probe_success{job=\"dns-probe\",kind=\"cached\"}[6m])) == 0)"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [1]}
+
+  # The alerting pipeline itself. vector(0) never crosses the threshold, so this only fires when the query
+  # fails or returns nothing: Prometheus is down or unreachable. (Server/Grafana down: host/watchdog.)
+  - orgId: 1
+    name: meta
+    folder: Homelab
+    interval: 1m
+    rules:
+      - uid: prometheus-unreachable
+        title: "Prometheus not answering"
+        condition: C
+        for: 5m
+        noDataState: Alerting
+        execErrState: Alerting
+        labels:
+          severity: critical
+        annotations:
+          summary: "Grafana can't query Prometheus for 5 min, so every other alert is blind (they keep their last state). Check: docker compose ps prometheus; docker compose logs --tail 50 prometheus"
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: PBFA97CFB590B2093
+            model:
+              refId: A
+              instant: true
+              expr: "vector(0)"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+  # Raspberry Pis (dns1, dns2, watchdog, piaware) via node_exporter, Prometheus job "pi". SD cards are the usual
+  # failure: a dying card gets remounted read-only by ext4. rpi_volt's lcrit alarm = undervoltage (bad PSU/cable).
+  - orgId: 1
+    name: pi
+    folder: Homelab
+    interval: 1m
+    rules:
+      - uid: pi-unreachable
+        title: "Pi not reachable"
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: KeepLast
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ .Labels.instance }} hasn't answered a node_exporter scrape for 5 min: down, off the network, or prometheus-node-exporter stopped."
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: PBFA97CFB590B2093
+            model:
+              refId: A
+              instant: true
+              expr: "1 - up{job=\"pi\"}"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: pi-root-readonly
+        title: "Pi SD card read-only"
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: KeepLast
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ .Labels.instance }}'s root filesystem is read-only, which almost always means the SD card is failing. Check: dmesg | grep -iE 'mmc|ext4'; back up anything you need now."
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: PBFA97CFB590B2093
+            model:
+              refId: A
+              instant: true
+              expr: "node_filesystem_readonly{job=\"pi\",mountpoint=\"/\"}"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: pi-disk-full
+        title: "Pi disk nearly full"
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: KeepLast
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ .Labels.instance }}'s root filesystem is {{ printf \"%.0f\" .Values.A.Value }}% full. Check: sudo du -xh / --max-depth=2 | sort -h | tail; sudo journalctl --vacuum-size=100M"
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: PBFA97CFB590B2093
+            model:
+              refId: A
+              instant: true
+              expr: "100 * (1 - node_filesystem_avail_bytes{job=\"pi\",mountpoint=\"/\"} / node_filesystem_size_bytes{job=\"pi\",mountpoint=\"/\"})"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [90]}
+      - uid: pi-undervoltage
+        title: "Pi undervoltage"
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: KeepLast
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ .Labels.instance }} keeps reporting undervoltage (every check for 5 min saw it within the last 10 min): weak power supply or cable, which also corrupts SD cards. Check: vcgencmd get_throttled"
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: PBFA97CFB590B2093
+            model:
+              refId: A
+              instant: true
+              expr: "max_over_time(node_hwmon_in_lcrit_alarm_volts{job=\"pi\",chip=\"soc:firmware_raspberrypi_hwmon\"}[10m])"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: pi-hot
+        title: "Pi running hot"
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: KeepLast
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ .Labels.instance }} CPU is at {{ printf \"%.0f\" .Values.A.Value }}°C (throttles from 80-85°C). Check airflow around it."
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: PBFA97CFB590B2093
+            model:
+              refId: A
+              instant: true
+              expr: "max by (instance) (node_thermal_zone_temp{job=\"pi\"})"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [75]}
+
+  # UPS (CyberPower CP1500C on watchdog, 192.168.68.94) via nut-exporter: one network_ups_tools_ups_status
+  # series per NUT flag (OL, OB, LB, RB, OVER, ...), 1 when set. Shutdown itself is NUT's job (host/nut-client);
+  # these only tell you it's happening.
+  - orgId: 1
+    name: ups
+    folder: Homelab
+    interval: 30s
+    rules:
+      - uid: ups-on-battery
+        title: "UPS on battery"
+        condition: C
+        for: 30s
+        noDataState: OK
+        execErrState: KeepLast
+        labels:
+          severity: critical
+        annotations:
+          summary: "Mains power is out: the UPS is on battery with about {{ printf \"%.0f\" .Values.A.Value }} min of runtime left. Servers shut down automatically when the battery runs low."
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: PBFA97CFB590B2093
+            model:
+              refId: A
+              instant: true
+              expr: "network_ups_tools_battery_runtime / 60 and on (ups) (network_ups_tools_ups_status{flag=\"OB\"} == 1)"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [-1]}
+      - uid: ups-low-battery
+        title: "UPS battery low, shutting down"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels:
+          severity: critical
+        annotations:
+          summary: "UPS battery is low or a forced shutdown was ordered: this server and watchdog are shutting down now, and the UPS will cut power after."
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: PBFA97CFB590B2093
+            model:
+              refId: A
+              instant: true
+              expr: "max by (ups) (network_ups_tools_ups_status{flag=~\"LB|FSD\"})"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: ups-problem
+        title: "UPS reports a problem"
+        condition: C
+        for: 2m
+        noDataState: OK
+        execErrState: KeepLast
+        labels:
+          severity: warning
+        annotations:
+          summary: "UPS status flag {{ .Labels.flag }} is set (RB = replace battery, OVER = overloaded, BYPASS = not protecting the load). Check: upsc ups@192.168.68.94"
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: PBFA97CFB590B2093
+            model:
+              refId: A
+              instant: true
+              expr: "network_ups_tools_ups_status{flag=~\"RB|OVER|BYPASS\"}"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: ups-unreachable
+        title: "UPS not reachable"
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: KeepLast
+        labels:
+          severity: warning
+        annotations:
+          summary: "Can't read the UPS from watchdog's NUT server for 5 min, so power-cut alerts and the automatic shutdown can't work. Check: upsc ups@192.168.68.94 and, on watchdog, systemctl status nut-driver@ups nut-server"
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: PBFA97CFB590B2093
+            model:
+              refId: A
+              instant: true
+              expr: "(1 - up{job=\"nut\"}) or on () vector(1)"
           - refId: C
             datasourceUid: __expr__
             model:
