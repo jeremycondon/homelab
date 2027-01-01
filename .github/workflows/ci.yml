@@ -46,9 +46,9 @@ jobs:
 
       - name: Check for unencrypted secret files
         run: |
-          # Catch any *.env or *.yml in secrets/ that isn't an .example or .enc file.
+          # Catch any *.env, *.yml or *.token in secrets/ that isn't an .example or .enc file.
           # gitignore normally blocks these, but this acts as a CI safety net.
-          leaked=$(git ls-files secrets/ | grep -E '\.(env|yml)$' | grep -vE '\.(example|enc)$' || true)
+          leaked=$(git ls-files secrets/ | grep -E '\.(env|yml|token)$' | grep -vE '\.(example|enc)$' || true)
           if [ -n "$leaked" ]; then
             echo "ERROR: Plaintext secret files must not be committed:"
             echo "$leaked"

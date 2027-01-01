@@ -4,7 +4,8 @@
 Edit here, run `python3 services/grafana/dashboards/gen.py`, then `make restart s=grafana`.
 (Provisioned dashboards are read-only in the UI: allowUiUpdates is false.)
 hottub.json and node-exporter-full.json (grafana.com #1860) are not generated. #1860 is edited locally: its
-job/nodename variables are removed and every query filters on instance alone (instances are unique across jobs).
+job/nodename variables are removed and every query filters on instance alone, except process_*,
+which also needs job=~"node|pi" because pihole-exporter reports those for dns1 and dns2 too.
 Thresholds mirror provisioning/alerting/rules.yml so a red tile means an alert is firing or about to.
 """
 import json

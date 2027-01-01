@@ -56,7 +56,8 @@ flowchart LR
   node & cadvisor & exp & traefikm & ha & remote --> prom --> graf -- "critical 4h / warning 12h" --> ntfy(["ntfy"])
 ```
 
-Grafana can't report its own host dying — `host/watchdog/server-check` on watchdog covers that.
+Grafana can't report its own host dying — `host/watchdog/server-check` on watchdog covers that, and
+`host/watchdog/ups-notify` pushes "battery low" and "shutting down", because the server halts before Grafana can.
 
 ## 4. Storage & backup
 
@@ -77,7 +78,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   renovate["Renovate PRs<br/>digest-pinned images"] --> ci["CI: Trivy scan<br/>+ cosign verify"] --> main["main"]
-  main -- "make update" --> server["server: compose pull + up"]
+  main -- "make update" --> server["server: decrypt + compose pull + up"]
   secrets["secrets/*.enc<br/>SOPS + age"] -- "make decrypt-secrets" --> server
   key["age key<br/>backed up in 1Password"] -.-> secrets
 ```
@@ -88,7 +89,7 @@ flowchart LR
 |---|---|
 | `docker-compose.yml` | All containers |
 | `services/<name>/` | Per-service config (Traefik, Prometheus, Grafana, HA, exporters) |
-| `host/` | systemd units for the server (disk-health, nvme-backup, nut-client) and watchdog (server-check) |
+| `host/` | systemd units for the server (disk-health, nvme-backup, nut-client) and watchdog (server-check, ups-notify) |
 | `pi/` | Pi-hole + CUPS bootstrap for the DNS Pis |
 | `secrets/` | SOPS-encrypted `.enc` files + `.example` templates |
 

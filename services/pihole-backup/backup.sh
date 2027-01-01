@@ -42,6 +42,8 @@ export_one() {
     fi
     mv "$out.tmp" "$out"
     log "$host: saved $out ($(wc -c < "$out") bytes)"
+    # only after a good export, so a Pi-hole that keeps failing doesn't lose its last backups
+    find "$DEST" -name "pihole-$host-*.zip" -mtime +"$KEEP_DAYS" -delete
 }
 
 run_all() {
@@ -49,7 +51,6 @@ run_all() {
     for entry in $(echo "$PRIMARY,$REPLICAS" | tr ',' ' '); do
         export_one "$entry" || failed="$failed ${entry%%|*}"
     done
-    find "$DEST" -name 'pihole-*.zip' -mtime +"$KEEP_DAYS" -delete
     [ -z "$failed" ]
 }
 

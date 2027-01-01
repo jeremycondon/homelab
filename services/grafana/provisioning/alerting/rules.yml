@@ -353,7 +353,8 @@ groups:
 
   # Pi-hole on dns1 (192.168.68.93) and dns2 (192.168.68.82), judged by blackbox's dns_cached probe (every 2 m),
   # not pihole-exporter, which keeps serving stale stats when a Pi is down. max_over_time = every probe in the
-  # window failed, so a single network blip on one Pi doesn't page.
+  # window failed, so a single network blip on one Pi doesn't page. At least 3 probes, so the first one after a
+  # server reboot can't page alone; 7m because a 6m window can catch only 2.
   - orgId: 1
     name: dns
     folder: Homelab
@@ -376,7 +377,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: "1 - max by (instance) (max_over_time(probe_success{job=\"dns-probe\",kind=\"cached\"}[6m]))"
+              expr: "1 - max by (instance) (max_over_time(probe_success{job=\"dns-probe\",kind=\"cached\"}[7m]) and count_over_time(probe_success{job=\"dns-probe\",kind=\"cached\"}[7m]) >= 3)"
           - refId: C
             datasourceUid: __expr__
             model:
@@ -402,7 +403,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: "count(max by (instance) (max_over_time(probe_success{job=\"dns-probe\",kind=\"cached\"}[6m])) == 0)"
+              expr: "count(max by (instance) (max_over_time(probe_success{job=\"dns-probe\",kind=\"cached\"}[7m]) and count_over_time(probe_success{job=\"dns-probe\",kind=\"cached\"}[7m]) >= 3) == 0)"
           - refId: C
             datasourceUid: __expr__
             model:
@@ -411,6 +412,58 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: gt, params: [1]}
+      - uid: dns-probe-broken
+        title: "DNS probes not running"
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: KeepLast
+        labels:
+          severity: warning
+        annotations:
+          summary: "Prometheus can't get DNS probe results from blackbox-exporter, so the DNS-down and Pi-hole sync alerts are blind. Check: docker compose logs --tail 50 blackbox-exporter"
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: PBFA97CFB590B2093
+            model:
+              refId: A
+              instant: true
+              expr: "(1 - min(up{job=\"dns-probe\"})) or on () vector(1)"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: pihole-sync-failed
+        title: "Pi-hole sync failed"
+        condition: C
+        for: 15m
+        noDataState: OK
+        execErrState: KeepLast
+        labels:
+          severity: warning
+        annotations:
+          summary: "nebula-sync couldn't copy dns1's Pi-hole setup to dns2. Check: docker logs --tail 50 nebula-sync; once fixed, sync again with: docker compose restart nebula-sync"
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: PBFA97CFB590B2093
+            model:
+              refId: A
+              instant: true
+              expr: "1 - probe_success{job=\"nebula-sync\"}"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
 
   # The alerting pipeline itself. vector(0) never crosses the threshold, so this only fires when the query
   # fails or returns nothing: Prometheus is down or unreachable. (Server/Grafana down: host/watchdog.)
@@ -586,7 +639,8 @@ groups:
 
   # UPS (CyberPower CP1500C on watchdog, 192.168.68.94) via nut-exporter: one network_ups_tools_ups_status
   # series per NUT flag (OL, OB, LB, RB, OVER, ...), 1 when set. Shutdown itself is NUT's job (host/nut-client);
-  # these only tell you it's happening.
+  # these only tell you it's happening. ups-low-battery rarely gets out before this server halts, so watchdog
+  # pushes that one itself (host/watchdog/ups-notify.sh).
   - orgId: 1
     name: ups
     folder: Homelab

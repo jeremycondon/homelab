@@ -39,6 +39,7 @@ chmod +x /usr/local/bin/sops
 echo "==> Creating data directories under /data"
 mkdir -p /data/{jellyfin/{config,cache},media,grafana,samba/{timemachine,files},prometheus}
 chown -R "$SUDO_USER:$SUDO_USER" /data
+install -d -o 1000 -g 1000 /data/pihole-backups   # the pihole-backup container writes here as 1000:1000
 echo "Data dirs created. Media goes in /data/media."
 
 echo "==> Generating age keypair for $SUDO_USER"
@@ -68,8 +69,11 @@ echo "==> Done."
 echo ""
 echo "Next steps:"
 echo "  1. Add your age public key to .sops.yaml"
-echo "  2. cp secrets/grafana.env.example secrets/grafana.env"
-echo "  3. cp secrets/samba-config.yml.example secrets/samba-config.yml"
-echo "  4. Edit both secret files with real values"
-echo "  5. make encrypt-secrets"
-echo "  6. make up"
+echo "Restoring (your age key is back in place):"
+echo "  2. make decrypt-secrets"
+echo "  3. make up"
+echo "New setup:"
+echo "  2. for f in secrets/*.example; do cp -n \"\$f\" \"\${f%.example}\"; done"
+echo "  3. Edit every copied file with real values (docker compose needs all of them except nut.env)"
+echo "  4. make encrypt-secrets"
+echo "  5. make up"

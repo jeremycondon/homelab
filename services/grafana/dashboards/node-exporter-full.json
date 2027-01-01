@@ -15041,7 +15041,7 @@
           "targets": [
             {
               "editorMode": "code",
-              "expr": "rate(process_cpu_seconds_total{instance=\"$node\"}[$__rate_interval])",
+              "expr": "rate(process_cpu_seconds_total{job=~\"node|pi\",instance=\"$node\"}[$__rate_interval])",
               "format": "time_series",
               "interval": "",
               "legendFormat": "Process CPU Usage",
@@ -15185,7 +15185,7 @@
           "targets": [
             {
               "editorMode": "code",
-              "expr": "process_virtual_memory_bytes{instance=\"$node\"}",
+              "expr": "process_virtual_memory_bytes{job=~\"node|pi\",instance=\"$node\"}",
               "interval": "",
               "legendFormat": "Virtual Memory",
               "range": true,
@@ -15194,7 +15194,7 @@
             },
             {
               "editorMode": "code",
-              "expr": "process_virtual_memory_max_bytes{instance=\"$node\"}",
+              "expr": "process_virtual_memory_max_bytes{job=~\"node|pi\",instance=\"$node\"}",
               "interval": "",
               "legendFormat": "Virtual Memory Limit",
               "range": true,
@@ -15203,7 +15203,7 @@
             },
             {
               "editorMode": "code",
-              "expr": "process_resident_memory_bytes{instance=\"$node\"}",
+              "expr": "process_resident_memory_bytes{job=~\"node|pi\",instance=\"$node\"}",
               "interval": "",
               "legendFormat": "Resident Memory (RSS)",
               "range": true,
@@ -15346,7 +15346,7 @@
           "targets": [
             {
               "editorMode": "code",
-              "expr": "process_max_fds{instance=\"$node\"}",
+              "expr": "process_max_fds{job=~\"node|pi\",instance=\"$node\"}",
               "interval": "",
               "legendFormat": "Maximum open file descriptors",
               "range": true,
@@ -15355,7 +15355,7 @@
             },
             {
               "editorMode": "code",
-              "expr": "process_open_fds{instance=\"$node\"}",
+              "expr": "process_open_fds{job=~\"node|pi\",instance=\"$node\"}",
               "interval": "",
               "legendFormat": "Open file descriptors",
               "range": true,

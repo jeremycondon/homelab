@@ -55,12 +55,9 @@ that decrypts your secrets. Without it you cannot restore.
 ### 2. Create secrets
 
 ```bash
-cp secrets/grafana.env.example secrets/grafana.env
-cp secrets/samba-config.yml.example secrets/samba-config.yml
-cp secrets/photoprism.env.example secrets/photoprism.env
-# Edit all three — change all passwords (photoprism: DATABASE_PASSWORD must equal MARIADB_PASSWORD)
-nano secrets/grafana.env
-nano secrets/samba-config.yml
+for f in secrets/*.example; do cp -n "$f" "${f%.example}"; done
+# Edit every copied file — change all passwords (photoprism: DATABASE_PASSWORD must equal MARIADB_PASSWORD).
+# docker compose needs all of them except nut.env, which is for make install-nut-client.
 make encrypt-secrets
 # Commit the .enc files
 ```
@@ -81,7 +78,8 @@ make up
 3. Restore private key from 1Password to `~/.config/sops/age/keys.txt`
 4. `make decrypt-secrets && make up`
 
-`decrypt-secrets` will restore `grafana.env`, `samba-config.yml` and `photoprism.env` from their `.enc` files (and `traefik.env` once Let's Encrypt is configured).
+`decrypt-secrets` restores every file in `secrets/` from its `.enc`. It stops rather than overwrite a plaintext file
+that has edits you haven't encrypted yet. `make update` runs it too.
 
 App data lives on the NVMe in `/data/` (Plex config, PhotoPrism storage, Grafana state) plus Docker volumes,
 and is backed up nightly to ZFS (see **Backups**). To restore it after a reinstall, before `make up`:
@@ -109,13 +107,16 @@ Run now: `sudo systemctl start nvme-backup`. Status: `systemctl list-timers nvme
 
 ### Pi-hole
 
-- **Sync:** the `nebula-sync` container copies dns1's Pi-hole setup to dns2 every 15 minutes (at :07, :22, :37, :52): blocklists,
+- **Sync:** the `nebula-sync` container copies dns1's Pi-hole setup to dns2 nightly at 02:30 and whenever it starts: blocklists,
   allow/deny lists, groups, clients and DNS settings (upstreams, local DNS records, CNAMEs), but not dns2's own
-  interface or web port. **Make Pi-hole changes on dns1 only**; anything changed on dns2 gets overwritten. dns2
-  needs `webserver.api.app_sudo = true`. Failures push to ntfy. Logs: `docker logs nebula-sync`.
+  interface or web port. **Make Pi-hole changes on dns1 only**; anything changed on dns2 gets overwritten. To copy
+  a change right away: `make restart s=nebula-sync`. dns2 needs `webserver.api.app_sudo = true`. Grafana alerts if
+  the last sync failed. Logs: `docker logs nebula-sync`.
 - **Backup:** the `pihole-backup` container saves a Teleporter export of each Pi-hole to `/data/pihole-backups`
   at 03:00 (30 days kept), and the nightly NVMe backup copies it to ZFS. Run now:
   `docker exec pihole-backup /backup.sh --once`. Restore: Pi-hole web UI → Settings → Teleporter → Import.
+  The folder must belong to 1000:1000. `bootstrap.sh` sets that up; on an older install run
+  `sudo install -d -o 1000 -g 1000 /data/pihole-backups`.
 - Both read `secrets/pihole-sync.env` (the same app passwords as the exporters).
 
 ## Disk health & alerts
@@ -141,7 +142,11 @@ provisioned this way are read-only in the Grafana UI.
 
 To check the phone side, send a test push with `scripts/test-alert.sh <critical|warning> [message]`.
 
-These alerts run on this box, so they can't report the box itself being down.
+After changing `services/prometheus/prometheus.yml`, run `make reload-prometheus`.
+
+These alerts run on this box, so they can't report the box itself being down. watchdog does that, from a copy of
+`host/watchdog/`: `sudo bash install-server-check.sh` (server or Grafana down), then `sudo bash install-ups-notify.sh`
+(UPS battery low and shutting down: this server halts too soon to send those). Re-run them after changing the scripts.
 
 ## UPS (NUT client)
 
@@ -186,7 +191,7 @@ out their network traffic, and Traefik only sees them when they're reached by th
 ```bash
 make ps                        # container status
 make logs s=plex               # follow service logs
-make update                    # after merging a Renovate PR: git pull, pull images, recreate
+make update                    # after merging a Renovate PR: git pull, decrypt secrets, pull images, recreate
 make edit-secrets f=secrets/grafana.env.enc   # edit encrypted file in-place
 ```
 

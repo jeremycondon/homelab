@@ -64,7 +64,7 @@ mkdir -p "$DEST/db-dumps" "$DEST/files"
 chmod 700 "$DEST"   # the mirror includes /etc (shadow, keys) and ~/homelab/secrets
 
 # 1. Database dumps (only containers that are running)
-if docker ps --format '{{.Names}}' | grep -qx photoprism_db; then
+if grep -qx photoprism_db <<<"$(docker ps --format '{{.Names}}')"; then
   if [[ -z $DRY ]]; then
     log "dumping photoprism_db"
     docker exec photoprism_db sh -c 'exec mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" --all-databases --single-transaction --routines --events' \
